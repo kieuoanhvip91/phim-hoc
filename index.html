@@ -349,15 +349,17 @@ window.buildPrint=()=>{const r=P(),p=r.pack,pages=[],L=PR.lv;const E=x=>PR.img?e
   const add=(skill,title,obj,html)=>pages.push({skill,title,obj,html});
   const lines=n=>Array(n).fill('<div class="lines"></div>').join('');
   const blank=w=>`<span style="display:inline-block;width:${w||120}px;border-bottom:2px solid #333"></span>`;
-  const VA=wordsFor(r),V=VA.slice(0,8),ONE=VA.filter(v=>/^[a-z]+$/i.test(v.word));
+  // lấy đều từ đầu tới cuối danh sách (phim nhiều phần → mỗi phần đều có từ)
+  const spread=(a,n)=>a.length<=n?a:Array.from({length:n},(_,i)=>a[Math.floor(i*a.length/n)]);
+  const VA=wordsFor(r),V=spread(VA,8),ONE=spread(VA.filter(v=>/^[a-z]+$/i.test(v.word)),8);
   const CL=cloze(r,VA,6),KEY=[];
   if(PR.mods.vocab){const R=shuf(V);
     if(L===1){add('Vocabulary','Match the words with the pictures','Nối từ với hình đúng.',`<div class="mt">${V.map((v,i)=>`<div class="w">${esc(v.word)} <span class="dot"></span></div><div></div><div class="e"><span class="dot"></span> ${PR.img?esc(R[i].emoji):esc(R[i].vi)}</div>`).join('')}</div>`);
-      add('Vocabulary','Trace and write','Tô theo nét rồi tự viết lại từ.',V.slice(0,6).map(v=>`<div style="display:flex;align-items:center;gap:14px;margin:6px 0"><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span class="trace">${esc(v.word)}</span></div><div class="lines" style="margin-left:64px"></div>`).join(''))}
-    if(L===2){const U=ONE.filter(v=>v.word.length>2).slice(0,6);KEY.push(['Unscramble',U.map(v=>v.word)]);
+      add('Vocabulary','Trace and write','Tô theo nét rồi tự viết lại từ.',spread(V,6).map(v=>`<div style="display:flex;align-items:center;gap:14px;margin:6px 0"><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span class="trace">${esc(v.word)}</span></div><div class="lines" style="margin-left:64px"></div>`).join(''))}
+    if(L===2){const U=spread(ONE.filter(v=>v.word.length>2),6);KEY.push(['Unscramble',U.map(v=>v.word)]);
       add('Vocabulary','Unscramble the words','Sắp xếp lại các chữ cái thành từ đúng, nhìn hình để đoán.',U.map((v,i)=>`<div style="display:flex;align-items:center;gap:14px;margin:12px 0"><b>${i+1}.</b><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span style="font-size:18pt;letter-spacing:6px;width:180px">${esc(scr(v.word))}</span>${blank(200)}</div>`).join(''));
-      const ws=wsearch(ONE.slice(0,8).map(v=>v.word));add('Vocabulary','Word search','Tìm và khoanh các từ (ngang →, dọc ↓).',`<div class="wb">${ws.ok.map(w=>`${E((VA.find(v=>v.word===w)||{}).emoji)} ${esc(w)}`).join(' · ')}</div>${ws.html}`)}
-    if(L===3){add('Vocabulary','Words and meanings','Viết từ đúng cạnh nghĩa, rồi đặt 1 câu với mỗi từ.',`<div class="wb">${esc(shuf(V.map(v=>v.word)).join(' · '))}</div>${V.slice(0,6).map((v,i)=>`<div style="margin:10px 0"><b>${i+1}.</b> ${esc(v.def)} → ${blank(150)}</div>${lines(1)}`).join('')}`);KEY.push(['Words and meanings',V.slice(0,6).map(v=>v.word)])}}
+      const ws=wsearch(ONE.map(v=>v.word));add('Vocabulary','Word search','Tìm và khoanh các từ (ngang →, dọc ↓).',`<div class="wb">${ws.ok.map(w=>`${E((VA.find(v=>v.word===w)||{}).emoji)} ${esc(w)}`).join(' · ')}</div>${ws.html}`)}
+    if(L===3){add('Vocabulary','Words and meanings','Viết từ đúng cạnh nghĩa, rồi đặt 1 câu với mỗi từ.',`<div class="wb">${esc(shuf(V.map(v=>v.word)).join(' · '))}</div>${spread(V,6).map((v,i)=>`<div style="margin:10px 0"><b>${i+1}.</b> ${esc(v.def)} → ${blank(150)}</div>${lines(1)}`).join('')}`);KEY.push(['Words and meanings',spread(V,6).map(v=>v.word)])}}
   if(PR.mods.listen){
     if(L===1&&(p.listening||[]).length)add('Listening','Listen and circle','Bố mẹ đọc to từng câu (ở trang Đáp án), bé khoanh từ nghe được.',
       `<div class="wb">Word bank: ${esc([...new Set(p.listening.map(x=>x.answer))].join(' · '))}</div><ol class="p">${p.listening.map(x=>`<li style="font-size:15pt">${esc(x.sentence).replace(/_+/,blank())}<div class="small">${x.options.map(o=>`◯ ${esc(o)}`).join('&nbsp;&nbsp;&nbsp;')}</div></li>`).join('')}</ol>`);
