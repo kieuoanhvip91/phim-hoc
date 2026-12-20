@@ -55,6 +55,9 @@ details summary{cursor:pointer;font-weight:700}ul{margin:6px 0;padding-left:20px
 .wb{border:2px solid #335D8A;border-radius:10px;padding:6px 10px;margin:8px 0;font-weight:700}
 ol.p{padding-left:24px}ol.p li{margin:6px 0 12px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cards>div{border:2px solid #335D8A;border-radius:12px;padding:10px;min-height:42mm}
+.wsg{border-collapse:collapse;margin:8px auto}.wsg td{width:11mm;height:11mm;border:1px solid #999;text-align:center;font-size:16pt;font-weight:700}
+mark.vw{background:var(--yellow);border-radius:4px;padding:0 2px;cursor:pointer;font-weight:700}
+.ptab{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}.ptab button{flex:none}.ptab .on{background:var(--brand);color:#fff}
 .tf span{display:inline-block;border:2px solid #333;border-radius:6px;padding:0 8px;margin-left:6px;font-size:11pt}
 @media print{
   @page{size:A4;margin:0}
@@ -88,7 +91,7 @@ const safeUrl=u=>/^https?:\/\//.test(u||'')?esc(u):'';
 const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2000)};
 const err=e=>{if(e){toast('Lỗi: '+e.message);throw e}};
 const shuf=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
-const S={page:'home',packs:[],cur:null,draft:{}};
+const S={page:'home',packs:[],topics:[],cur:null,topic:null,ptab:'ov',draft:{}};
 const MODS=[['overview','📺','Tổng quan'],['vocab','🔤','Từ vựng'],['listen','👂','Nghe'],['speak','🗣️','Nói'],['read','📖','Đọc'],['think','💭','Hiểu & tư duy'],['create','🎨','Sáng tạo'],['parent','👪','Hướng dẫn bố mẹ']];
 
 // ---------- Giọng đọc: dùng giọng máy của trình duyệt (không phải tiếng gốc trong phim) ----------
@@ -104,28 +107,58 @@ window.login=async()=>{const email=$('#lemail').value.trim().toLowerCase();
   if(error)$('#lmsg').textContent='Sai mật khẩu (dùng mật khẩu của Tí hon Studio).'};
 sb.auth.onAuthStateChange(async(_e,s)=>{$('#login').classList.toggle('hidden',!!s);$('#app').classList.toggle('hidden',!s);
   if(s&&!S.booted){S.booted=1;await refresh()}});
-async function load(){const r=await sb.from('ws_pack').select('*').order('id',{ascending:false});err(r.error);S.packs=r.data}
+async function load(){const [a,b]=await Promise.all([sb.from('ws_pack').select('*').order('id',{ascending:false}),sb.from('ws_topic').select('*').order('name')]);err(a.error);err(b.error);S.packs=a.data;S.topics=b.data}
 const refresh=async()=>{await load();render()};
-window.go=(p,id)=>{S.page=p;if(id!==undefined)S.cur=id;render();scrollTo(0,0)};
+window.go=(p,id,tid)=>{S.page=p;if(id!=null){if(id!==S.cur)S.ptab='ov';S.cur=id}if(tid!==undefined)S.topic=tid;render();scrollTo(0,0)};
 const P=()=>S.packs.find(p=>p.id===S.cur);
 
 function render(){
-  const T=[['home','🏠','Bộ học'],['new','➕','Tạo mới'],['prog','📈','Tiến độ']];
+  const T=[['home','🏠','Chủ đề'],['new','➕','Tạo mới'],['prog','📈','Tiến độ']];
   $('#tab').innerHTML=T.map(([k,i,l])=>`<button class="${S.page===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('');
-  $('#main').innerHTML=({home:pHome,new:pNew,pack:pPack,print:pPrint,edit:pEdit,prog:pProg})[S.page]();
+  $('#main').innerHTML=({home:pHome,topic:pTopic,new:pNew,pack:pPack,print:pPrint,edit:pEdit,prog:pProg})[S.page]();
   if(S.page==='print')buildPrint();
 }
 
 // ---------- Trang chủ ----------
 const actsOf=p=>buildActs(p.pack).length;
 const doneOf=p=>Object.keys(p.progress||{}).length;
-function pHome(){
+const packCard=p=>`<div class="card pack" onclick="go('pack',${p.id})"><div class="em">${esc(p.pack.emoji||'📺')}</div>
+    <div style="flex:1;min-width:0"><b>${esc(p.episode)}</b><div class="small muted">${esc(p.series||'')} · ${(p.pack.vocab||[]).length} từ · đã làm ${doneOf(p)}/${actsOf(p)} hoạt động</div></div></div>`;
+const topicSel=(id,v)=>`<select class="in" id="${id}"><option value="">— Chưa có chủ đề —</option>${S.topics.map(t=>`<option value="${t.id}" ${t.id===v?'selected':''}>${esc(t.emoji||'')} ${esc(t.name)}</option>`).join('')}</select>`;
+const T_=()=>S.topics.find(t=>t.id===S.topic);
+function pHome(){const none=S.packs.filter(p=>!S.topics.some(t=>t.id===p.topic_id));
   return `<h1>Cartoon English Lab</h1>
-  <div class="card small"><b>Xem → Hiểu → Luyện → Dùng.</b> Mỗi tập phim = 1 bộ học: bé học trên app hoặc in worksheet A4.</div>
-  ${S.packs.length?S.packs.map(p=>`<div class="card pack" onclick="go('pack',${p.id})"><div class="em">${esc(p.pack.emoji||'📺')}</div>
-    <div style="flex:1;min-width:0"><b>${esc(p.episode)}</b><div class="small muted">${esc(p.series||'')} · ${(p.pack.vocab||[]).length} từ · đã làm ${doneOf(p)}/${actsOf(p)} hoạt động</div></div></div>`).join('')
-  :'<div class="card muted">Chưa có bộ học nào. Bấm ➕ Tạo mới.</div>'}`;
+  <div class="card small"><b>Xem → Hiểu → Luyện → Dùng.</b> Chọn chủ đề để xem các phim và từ vựng chung, rồi thêm phim mới vào đúng chủ đề.</div>
+  <div class="mods">${S.topics.map(t=>`<div class="mod" style="cursor:pointer;text-align:center" onclick="go('topic',null,${t.id})"><div style="font-size:40px">${esc(t.emoji||'📁')}</div><b>${esc(t.name)}</b><span class="small muted">${S.packs.filter(p=>p.topic_id===t.id).length} phim · ${topicWords(t.id).length} từ</span></div>`).join('')}
+   <div class="mod" style="cursor:pointer;text-align:center;border-style:dashed" onclick="addTopic()"><div style="font-size:40px">➕</div><b>Thêm chủ đề</b></div></div>
+  ${none.length?`<h3 style="margin-top:16px">Phim chưa có chủ đề</h3>${none.map(packCard).join('')}`:''}`;
 }
+function pTopic(){const t=T_();if(!t)return pHome();const L=S.packs.filter(p=>p.topic_id===t.id),W=topicWords(t.id);
+  return `<button class="btn sm" onclick="go('home')">← Chủ đề</button><h1>${esc(t.emoji||'📁')} ${esc(t.name)}</h1>
+  <div class="row" style="margin:-4px 0 14px"><button class="btn pri" onclick="S_newIn(${t.id})">➕ Thêm phim vào chủ đề</button><button class="btn sm" onclick="renTopic()">✏️ Đổi tên</button><button class="btn sm" style="color:var(--red)" onclick="delTopic()">🗑</button></div>
+  ${L.map(packCard).join('')||'<div class="card muted">Chủ đề chưa có phim.</div>'}
+  ${W.length?`<div class="card"><h3>🔤 Từ vựng chủ đề (${W.length})</h3><div class="small muted">Gộp từ tất cả phim trong chủ đề. Phim mới sẽ tự đánh dấu các từ này trong transcript.</div><div class="row">${W.map(v=>`<button class="btn sm" onclick="speak('${esc(v.word).replace(/'/g,"\\'")}')">${esc(v.emoji)} ${esc(v.word)}</button>`).join('')}</div></div>`:''}`}
+window.S_newIn=id=>{S.draft={topic:id};go('new')};
+window.addTopic=async()=>{const n=(prompt('Tên chủ đề (vd Gia đình, Con vật, Vũ trụ)')||'').trim();if(!n)return;const e=(prompt('Emoji cho chủ đề (không bắt buộc)','📁')||'').trim();
+  const r=await sb.from('ws_topic').insert({name:n,emoji:e||null}).select().single();err(r.error);await load();go('topic',null,r.data.id)};
+window.renTopic=async()=>{const t=T_(),n=(prompt('Tên mới',t.name)||'').trim();if(!n)return;const e=(prompt('Emoji',t.emoji||'')||'').trim();
+  err((await sb.from('ws_topic').update({name:n,emoji:e||null}).eq('id',t.id)).error);await load();render()};
+window.delTopic=async()=>{if(!confirm('Xoá chủ đề này? Các phim vẫn giữ, chuyển sang "chưa có chủ đề".'))return;err((await sb.from('ws_topic').delete().eq('id',S.topic)).error);await load();go('home')};
+
+// ---------- Từ vựng chủ đề & transcript ----------
+const reE=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const reW=w=>new RegExp(`\\b${reE(w)}(s|es)?\\b`,'i');
+const topicWords=tid=>{const m=new Map();S.packs.filter(p=>tid&&p.topic_id===tid).forEach(p=>(p.pack.vocab||[]).forEach(v=>{const k=v.word.toLowerCase();if(!m.has(k))m.set(k,v)}));return [...m.values()]};
+// Từ của phim + từ chủ đề (từ phim khác) có xuất hiện trong transcript
+const wordsFor=r=>{const own=r.pack.vocab||[],tr=r.transcript||'',ks=new Set(own.map(v=>v.word.toLowerCase()));return [...own,...topicWords(r.topic_id).filter(v=>!ks.has(v.word.toLowerCase())&&reW(v.word).test(tr))]};
+function hl(text,V){if(!V.length)return esc(text);const map=new Map(V.map(v=>[esc(v.word).toLowerCase(),v]));
+  const re=new RegExp(`\\b(${V.map(v=>reE(esc(v.word))).sort((a,b)=>b.length-a.length).join('|')})(s|es)?\\b`,'gi');
+  return esc(text).replace(re,(m,w)=>{const v=map.get(w.toLowerCase())||{};return `<mark class="vw" data-w="${esc(v.word||w)}" title="${esc(v.vi||'')}" onclick="speak(this.dataset.w)">${m}</mark>`})}
+const sents=r=>((r.transcript||'').replace(/\s+/g,' ').match(/[^.?!]+[.?!]*/g)||[]).map(x=>x.trim()).filter(x=>x.length>8&&x.length<150);
+function cloze(r,V,n=6){const out=[],used=new Set(),SS=sents(r);
+  for(const pass of[0,1])for(const x of SS){if(out.length>=n||out.some(o=>o.src===x))continue;
+    for(const v of V){const re=reW(v.word),m=x.match(re);if(m&&(pass||!used.has(v.word))){used.add(v.word);out.push({src:x,s:x.replace(re,'_____'),a:m[0],v});break}}}
+  return out}
 
 // ---------- Tạo bộ học ----------
 const SCHEMA=`{
@@ -160,7 +193,7 @@ ${SCHEMA}`;
 function pNew(){const d=S.draft;
   return `<h1>Tạo bộ học mới</h1>
   <div class="card"><h3>1. Thông tin tập phim</h3>
-    <input class="in" id="n_url" placeholder="Link YouTube (không bắt buộc)" value="${esc(d.url||'')}">
+    ${topicSel('n_topic',d.topic)}<input class="in" id="n_url" placeholder="Link YouTube (không bắt buộc)" value="${esc(d.url||'')}">
     <input class="in" id="n_series" placeholder="Tên bộ phim (vd Peppa Pig)" value="${esc(d.series||'')}">
     <input class="in" id="n_ep" placeholder="Tên tập *" value="${esc(d.episode||'')}">
     <textarea class="in" id="n_tr" placeholder="Dán lời thoại / phụ đề (transcript) hoặc mô tả tập phim">${esc(d.transcript||'')}</textarea>
@@ -172,18 +205,19 @@ function pNew(){const d=S.draft;
     <textarea class="in" id="n_json" placeholder='Dán kết quả JSON vào đây ({ ... })'>${esc(d.json||'')}</textarea>
     <div class="row"><button class="btn pri" onclick="savePack()">💾 Lưu bộ học</button></div></div>`;
 }
-const keep=()=>{S.draft={url:$('#n_url').value,series:$('#n_series').value,episode:$('#n_ep').value,transcript:$('#n_tr').value,json:$('#n_json').value}};
+const keep=()=>{S.draft={topic:+$('#n_topic').value||null,url:$('#n_url').value,series:$('#n_series').value,episode:$('#n_ep').value,transcript:$('#n_tr').value,json:$('#n_json').value}};
 const cleanSub=t=>t.replace(/^WEBVTT.*$/m,'').split(/\r?\n/).filter(l=>l.trim()&&!/^\d+$/.test(l.trim())&&!/-->/.test(l)&&!/^(Kind|Language):/.test(l)).map(l=>l.replace(/<[^>]+>|&nbsp;/g,' ').trim()).filter((l,i,a)=>l&&l!==a[i-1]).join('\n');
 window.readSub=async inp=>{const f=inp.files[0];if(!f)return;$('#n_tr').value=cleanSub(await f.text());toast('Đã đọc phụ đề')};
 window.copyPrompt=async()=>{keep();const d=S.draft;if(!d.transcript.trim())return toast('Cần transcript hoặc mô tả tập phim');
-  const txt=`${RULES}\n\n--- TẬP PHIM ---\nBộ phim: ${d.series}\nTập: ${d.episode}\nLink: ${d.url}\nTranscript/mô tả:\n${d.transcript}`;
+  const tp=S.topics.find(t=>t.id===d.topic),tw=topicWords(d.topic).map(v=>v.word);
+  const txt=`${RULES}${tp?`\n8. Chủ đề: ${tp.name}. Chọn từ vựng thuộc chủ đề này, có thật trong transcript.${tw.length?` Từ chủ đề đã học ở phim khác: ${tw.join(', ')} — nếu có trong transcript thì dùng lại, còn lại chọn từ mới.`:''}`:''}\n\n--- TẬP PHIM ---\nBộ phim: ${d.series}\nTập: ${d.episode}\nLink: ${d.url}\nTranscript/mô tả:\n${d.transcript}`;
   try{await navigator.clipboard.writeText(txt);toast('Đã copy prompt')}catch(e){$('#n_json').value=txt;toast('Không copy được, prompt đã hiện trong ô dưới')}};
 const parseJSON=t=>{const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Không thấy JSON');return JSON.parse(t.slice(a,b+1))};
 const valid=p=>{for(const k of['summary','vocab','events'])if(!p[k])throw new Error('JSON thiếu mục '+k);if(!Array.isArray(p.vocab)||!p.vocab.length)throw new Error('vocab rỗng');return p};
 window.savePack=async()=>{keep();const d=S.draft;if(!d.episode.trim())return toast('Cần tên tập');
   let pack;try{pack=valid(parseJSON(d.json))}catch(e){return toast('JSON lỗi: '+e.message)}
-  const r=await sb.from('ws_pack').insert({series:d.series,episode:d.episode,url:d.url||null,transcript:d.transcript,pack}).select().single();err(r.error);
-  S.draft={};await load();go('pack',r.data.id);toast('Đã lưu')};
+  const r=await sb.from('ws_pack').insert({topic_id:d.topic,series:d.series,episode:d.episode,url:d.url||null,transcript:d.transcript,pack}).select().single();err(r.error);
+  S.draft={};await load();go('pack',r.data.id,d.topic);toast('Đã lưu')};
 
 // ---------- Chi tiết bộ học ----------
 const li=a=>`<ul>${(a||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -204,24 +238,35 @@ function modBody(k,p){
   case'parent':{const g=p.parent||{};return [['sequence','Trình tự học'],['vocab_tips','Giới thiệu từ vựng'],['questions','Câu hỏi nên dùng'],['encourage','Khuyến khích bé nói'],['correct','Sửa lỗi nhẹ nhàng'],['talk','Hội thoại bố mẹ – con'],['shy','Bé nhút nhát']].map(([k,l])=>g[k]?.length?`<b>${l}</b>${li(g[k])}`:'').join('')}
   }
 }
-function pPack(){const r=P();if(!r)return pHome();const p=r.pack;const yt=(r.url||'').match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/);
-  return `<button class="btn sm" onclick="go('home')">← Bộ học</button>
+const PT=[['ov','📺 Tổng quan'],['vocab','🔤 Từ vựng'],['tr','📝 Transcript'],['guide','👪 Hướng dẫn học']];
+window.ptab=k=>{S.ptab=k;render()};
+function pTr(r){const V=wordsFor(r),tr=(r.transcript||'').trim();if(!tr)return '<div class="card muted">Chưa có transcript. Bấm ✏️ Sửa để dán lời thoại.</div>';
+  const miss=(r.pack.vocab||[]).filter(v=>!reW(v.word).test(tr));
+  return `<div class="card small">Từ vựng được <mark class="vw">tô vàng</mark>, chạm để nghe. ${V.length-miss.length} từ có trong lời thoại.${miss.length?` Từ không có trong lời thoại: ${esc(miss.map(v=>v.word).join(', '))}.`:''}</div>
+  <div class="card" style="font-size:17px;line-height:1.8">${tr.split(/\n+/).map(l=>`<div>${hl(l,V)}</div>`).join('')}</div>`}
+function pPack(){const r=P();if(!r)return pHome();const p=r.pack;const yt=(r.url||'').match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/),t=S.topics.find(x=>x.id===r.topic_id);
+  const ext=wordsFor(r).slice((p.vocab||[]).length);
+  const body={ov:modBody('overview',p),
+    vocab:modBody('vocab',p)+(ext.length?`<b>Từ chủ đề cũng có trong phim</b>${modBody('vocab',{vocab:ext})}`:''),
+    guide:`<b>Mục tiêu</b>${li(p.objectives)}${modBody('parent',p)}${(p.answer_notes||[]).length?`<b>Ghi chú</b>${li(p.answer_notes)}`:''}`}[S.ptab];
+  return `<button class="btn sm" onclick="go(${t?`'topic',null,${t.id}`:"'home'"})">← ${esc(t?t.name:'Chủ đề')}</button>
   <h1>${esc(p.emoji||'📺')} ${esc(r.episode)}</h1><div class="small muted" style="margin:-8px 0 12px">${esc(r.series||'')}</div>
   ${yt?`<div class="card" style="padding:0;overflow:hidden"><iframe style="width:100%;aspect-ratio:16/9;border:0;display:block" src="https://www.youtube-nocookie.com/embed/${yt[1]}" allowfullscreen></iframe></div>`:r.url?`<p><a href="${safeUrl(r.url)}" target="_blank">Mở phim</a></p>`:''}
-  <div class="row" style="margin-bottom:14px"><button class="btn pri" onclick="startKid()">▶️ Bé học</button><button class="btn pink" onclick="go('print')">🖨️ In worksheet</button><button class="btn" onclick="go('edit')">✏️ Sửa</button>
+  <div class="row" style="margin-bottom:14px"><button class="btn pri" onclick="startKid()">▶️ Bé học</button><button class="btn pink" onclick="go('print')">🖨️ Worksheet</button><button class="btn" onclick="go('edit')">✏️ Sửa</button>
    <span class="small muted">Đã làm ${doneOf(r)}/${actsOf(r)}</span></div>
-  ${MODS.map(([k,i,l],n)=>`<div class="card"><details ${n?'':'open'}><summary>${i} ${n+1}. ${l}</summary>${modBody(k,p)}</details></div>`).join('')}
+  <div class="ptab">${PT.map(([k,l])=>`<button class="btn sm ${S.ptab===k?'on':''}" onclick="ptab('${k}')">${l}</button>`).join('')}</div>
+  ${S.ptab==='tr'?pTr(r):`<div class="card">${body}</div>`}
   <p class="small muted">🔊 là giọng đọc máy của trình duyệt, không phải tiếng gốc trong phim.</p>`;
 }
 
 // ---------- Sửa ----------
 function pEdit(){const r=P();return `<button class="btn sm" onclick="go('pack')">← Quay lại</button><h1>Sửa bộ học</h1>
-  <div class="card"><input class="in" id="e_series" value="${esc(r.series||'')}" placeholder="Bộ phim"><input class="in" id="e_ep" value="${esc(r.episode)}" placeholder="Tên tập"><input class="in" id="e_url" value="${esc(r.url||'')}" placeholder="Link">
+  <div class="card">${topicSel('e_topic',r.topic_id)}<input class="in" id="e_series" value="${esc(r.series||'')}" placeholder="Bộ phim"><input class="in" id="e_ep" value="${esc(r.episode)}" placeholder="Tên tập"><input class="in" id="e_url" value="${esc(r.url||'')}" placeholder="Link">
   <p class="small muted">Nội dung (JSON). Có thể dán lại JSON mới từ ChatGPT.</p>
   <textarea class="in" id="e_json" style="min-height:50vh;font:12px/1.4 ui-monospace,monospace">${esc(JSON.stringify(r.pack,null,1))}</textarea>
   <div class="row"><button class="btn pri" onclick="saveEdit()">💾 Lưu</button><button class="btn" onclick="resetProg()">↺ Xoá tiến độ</button><button class="btn" style="color:var(--red)" onclick="delPack()">🗑 Xoá bộ học</button></div></div>`}
 window.saveEdit=async()=>{let pack;try{pack=valid(parseJSON($('#e_json').value))}catch(e){return toast('JSON lỗi: '+e.message)}
-  err((await sb.from('ws_pack').update({series:$('#e_series').value,episode:$('#e_ep').value||'Chưa đặt tên',url:$('#e_url').value||null,pack}).eq('id',S.cur)).error);await load();go('pack');toast('Đã lưu')};
+  err((await sb.from('ws_pack').update({topic_id:+$('#e_topic').value||null,series:$('#e_series').value,episode:$('#e_ep').value||'Chưa đặt tên',url:$('#e_url').value||null,pack}).eq('id',S.cur)).error);await load();go('pack');toast('Đã lưu')};
 window.resetProg=async()=>{if(!confirm('Xoá tiến độ của bộ này?'))return;err((await sb.from('ws_pack').update({progress:{}}).eq('id',S.cur)).error);await load();toast('Đã xoá tiến độ')};
 window.delPack=async()=>{if(!confirm('Xoá hẳn bộ học này?'))return;err((await sb.from('ws_pack').delete().eq('id',S.cur)).error);await load();go('home')};
 
@@ -279,48 +324,78 @@ window.kidMic=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognit
     $('#fb').textContent=`Bé nói: “${said}” `+(hit>=Math.max(1,want.length/2)?'👏':'– thử lại nhé 🙂');if(hit>=Math.max(1,want.length/2))win()};
   r.onerror=()=>$('#fb').textContent='Chưa nghe rõ, thử lại 🙂';r.start();$('#fb').textContent='🎤 Đang nghe...'};
 
-// ---------- In worksheet A4 ----------
-const PR={mods:{vocab:1,listen:1,speak:1,read:1,think:1,create:1,parent:0,key:0},gray:0,img:1,fs:13};
+// ---------- In worksheet A4: 3 cấp độ, dùng từ vựng chủ đề + câu thật trong transcript ----------
+const PR={lv:1,mods:{vocab:1,listen:1,speak:1,read:1,think:1,create:1,parent:0,key:0},gray:0,img:1,fs:13};
+const LV=[[1,'🌱 Cấp 1 – Làm quen','Nhận biết từ qua hình, nghe – khoanh, tô chữ (4–5 tuổi)'],[2,'🌿 Cấp 2 – Luyện tập','Điền từ vào câu thật trong phim có gợi ý, ghép chữ, tìm từ (5–6 tuổi)'],[3,'🌳 Cấp 3 – Vận dụng','Tự điền không gợi ý, viết câu, kể lại chuyện (6+ tuổi, đã biết đọc)']];
 function pPrint(){const r=P();const M=[['vocab','Từ vựng'],['listen','Nghe'],['speak','Nói'],['read','Đọc'],['think','Hiểu & tư duy'],['create','Sáng tạo'],['parent','Hướng dẫn bố mẹ'],['key','Đáp án']];
-  return `<button class="btn sm" onclick="go('pack')">← ${esc(r.episode)}</button><h1>In worksheet</h1>
+  return `<button class="btn sm" onclick="go('pack')">← ${esc(r.episode)}</button><h1>Worksheet</h1>
+  <div class="card"><b>Cấp độ</b>${LV.map(([n,l,d])=>`<label style="display:flex;gap:8px;margin-top:8px;cursor:pointer"><input type="radio" name="lv" ${PR.lv===n?'checked':''} onchange="PR_.lv=${n};render()"><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
+   <p class="small muted">Từ vựng dùng trong worksheet: ${esc(wordsFor(r).map(v=>v.word).join(', '))}</p></div>
   <div class="card"><b>Chọn trang cần in</b><div class="row">${M.map(([k,l])=>`<label class="btn sm" style="background:${PR.mods[k]?'var(--mint)':'#fff'};border:1.5px solid var(--line)"><input type="checkbox" ${PR.mods[k]?'checked':''} onchange="PRset('${k}',this.checked)" hidden>${PR.mods[k]?'✓ ':''}${l}</label>`).join('')}</div>
    <div class="row"><label class="small"><input type="checkbox" ${PR.gray?'checked':''} onchange="PR_.gray=this.checked;buildPrint()"> Đen trắng</label>
    <label class="small"><input type="checkbox" ${PR.img?'checked':''} onchange="PR_.img=this.checked;buildPrint()"> Có hình minh hoạ</label>
    <label class="small">Cỡ chữ <select onchange="PR_.fs=+this.value;buildPrint()">${[12,13,15].map(v=>`<option ${PR.fs===v?'selected':''}>${v}</option>`).join('')}</select></label></div>
-   <div class="row"><button class="btn pri" onclick="print()">🖨️ In / Lưu PDF</button><span class="small muted" id="pc"></span></div>
+   <div class="row"><button class="btn pri" onclick="print()">🖨️ In / Lưu PDF</button><button class="btn sm" onclick="buildPrint()">🔀 Trộn lại</button><span class="small muted" id="pc"></span></div>
    <p class="small muted">Khổ A4 dọc. Trên iPhone/iPad: In → chụm 2 ngón trên bản xem trước → Chia sẻ → Lưu tệp để có PDF. Đáp án và hướng dẫn bố mẹ là trang riêng, mặc định không in chung.</p></div>
   <div class="preview" id="pv"></div>`}
 window.PR_=PR;window.PRset=(k,v)=>{PR.mods[k]=v;render()};
-window.buildPrint=()=>{const r=P(),p=r.pack,pages=[];const E=x=>PR.img?esc(x):'';
+function wsearch(words,N=10){const g=Array.from({length:N},()=>Array(N).fill('')),ok=[];
+  for(const w0 of words){const w=w0.toUpperCase();if(w.length>N)continue;
+    for(let t=0;t<200;t++){const d=Math.random()<.5,r=Math.floor(Math.random()*(d?N-w.length+1:N)),c=Math.floor(Math.random()*(d?N:N-w.length+1));
+      if([...w].every((ch,k)=>{const x=g[d?r+k:r][d?c:c+k];return !x||x===ch})){[...w].forEach((ch,k)=>g[d?r+k:r][d?c:c+k]=ch);ok.push(w0);break}}}
+  const A='ABCDEFGHIJKLMNOPRSTUVWY';return {ok,html:`<table class="wsg">${g.map(row=>`<tr>${row.map(x=>`<td>${x||A[Math.floor(Math.random()*A.length)]}</td>`).join('')}</tr>`).join('')}</table>`}}
+const scr=w=>{let x;for(let i=0;i<9;i++){x=shuf([...w.toLowerCase()]).join('');if(x!==w.toLowerCase())break}return x};
+window.buildPrint=()=>{const r=P(),p=r.pack,pages=[],L=PR.lv;const E=x=>PR.img?esc(x):'';
   const add=(skill,title,obj,html)=>pages.push({skill,title,obj,html});
   const lines=n=>Array(n).fill('<div class="lines"></div>').join('');
-  if(PR.mods.vocab){const V=p.vocab.slice(0,8),R=shuf(V);
-    add('Vocabulary','Match the words with the pictures','Nối từ với hình đúng.',`<div class="mt">${V.map((v,i)=>`<div class="w">${esc(v.word)} <span class="dot"></span></div><div></div><div class="e"><span class="dot"></span> ${PR.img?esc(R[i].emoji):esc(R[i].vi)}</div>`).join('')}</div>`);
-    add('Vocabulary','Trace and write','Tô theo nét rồi tự viết lại từ.',V.slice(0,6).map(v=>`<div style="display:flex;align-items:center;gap:14px;margin:6px 0"><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span class="trace">${esc(v.word)}</span></div><div class="lines" style="margin-left:64px"></div>`).join(''))}
-  if(PR.mods.listen&&(p.listening||[]).length)add('Listening','Listen and fill in the missing words','Bố mẹ đọc to từng câu (bài đọc ở trang Đáp án), bé điền/khoanh từ còn thiếu.',
-    `<div class="wb">Word bank: ${esc([...new Set(p.listening.map(x=>x.answer))].join(' · '))}</div><ol class="p">${p.listening.map(x=>`<li style="font-size:15pt">${esc(x.sentence).replace(/_+/,'<span style="display:inline-block;width:120px;border-bottom:2px solid #333"></span>')}<div class="small">${x.options.map(o=>`◯ ${esc(o)}`).join('&nbsp;&nbsp;&nbsp;')}</div></li>`).join('')}</ol>`);
-  if(PR.mods.speak&&(p.speaking||[]).length)add('Speaking','Let\'s talk!','Cắt thẻ. Bố mẹ hỏi, bé trả lời theo khung câu.',`<div class="cards">${p.speaking.map((x,i)=>`<div><b>${i+1}. ${esc(x.prompt)}</b><p>${esc(x.frame)}</p><div class="lines"></div></div>`).join('')}</div>
-    ${(p.patterns||[]).length?`<p><b>Sentence patterns:</b></p><ul>${p.patterns.map(x=>`<li>${esc(x.en)}</li>`).join('')}</ul>`:''}`);
-  if(PR.mods.read&&p.reading)add('Reading','Story time','Đọc đoạn văn, rồi khoanh True/False và chọn đáp án.',`<div class="box" style="padding:10px 14px;font-size:${PR.fs+2}pt">${esc(p.reading.passage)}</div>
-    <p><b>A. True or False?</b></p><ol class="p tf">${(p.reading.tf||[]).map(x=>`<li>${esc(x.s)} <span>T</span><span>F</span></li>`).join('')}</ol>
-    <p><b>B. Choose the answer.</b></p><ol class="p">${(p.reading.mcq||[]).map(x=>`<li>${esc(x.q)}<div>${x.options.map((o,j)=>`${'abc'[j]}) ${esc(o)}`).join('&nbsp;&nbsp;&nbsp;')}</div></li>`).join('')}</ol>`);
+  const blank=w=>`<span style="display:inline-block;width:${w||120}px;border-bottom:2px solid #333"></span>`;
+  const VA=wordsFor(r),V=VA.slice(0,8),ONE=VA.filter(v=>/^[a-z]+$/i.test(v.word));
+  const CL=cloze(r,VA,6),KEY=[];
+  if(PR.mods.vocab){const R=shuf(V);
+    if(L===1){add('Vocabulary','Match the words with the pictures','Nối từ với hình đúng.',`<div class="mt">${V.map((v,i)=>`<div class="w">${esc(v.word)} <span class="dot"></span></div><div></div><div class="e"><span class="dot"></span> ${PR.img?esc(R[i].emoji):esc(R[i].vi)}</div>`).join('')}</div>`);
+      add('Vocabulary','Trace and write','Tô theo nét rồi tự viết lại từ.',V.slice(0,6).map(v=>`<div style="display:flex;align-items:center;gap:14px;margin:6px 0"><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span class="trace">${esc(v.word)}</span></div><div class="lines" style="margin-left:64px"></div>`).join(''))}
+    if(L===2){const U=ONE.filter(v=>v.word.length>2).slice(0,6);KEY.push(['Unscramble',U.map(v=>v.word)]);
+      add('Vocabulary','Unscramble the words','Sắp xếp lại các chữ cái thành từ đúng, nhìn hình để đoán.',U.map((v,i)=>`<div style="display:flex;align-items:center;gap:14px;margin:12px 0"><b>${i+1}.</b><span style="font-size:30pt;width:50px">${E(v.emoji)}</span><span style="font-size:18pt;letter-spacing:6px;width:180px">${esc(scr(v.word))}</span>${blank(200)}</div>`).join(''));
+      const ws=wsearch(ONE.slice(0,8).map(v=>v.word));add('Vocabulary','Word search','Tìm và khoanh các từ (ngang →, dọc ↓).',`<div class="wb">${ws.ok.map(w=>`${E((VA.find(v=>v.word===w)||{}).emoji)} ${esc(w)}`).join(' · ')}</div>${ws.html}`)}
+    if(L===3){add('Vocabulary','Words and meanings','Viết từ đúng cạnh nghĩa, rồi đặt 1 câu với mỗi từ.',`<div class="wb">${esc(shuf(V.map(v=>v.word)).join(' · '))}</div>${V.slice(0,6).map((v,i)=>`<div style="margin:10px 0"><b>${i+1}.</b> ${esc(v.def)} → ${blank(150)}</div>${lines(1)}`).join('')}`);KEY.push(['Words and meanings',V.slice(0,6).map(v=>v.word)])}}
+  if(PR.mods.listen){
+    if(L===1&&(p.listening||[]).length)add('Listening','Listen and circle','Bố mẹ đọc to từng câu (ở trang Đáp án), bé khoanh từ nghe được.',
+      `<div class="wb">Word bank: ${esc([...new Set(p.listening.map(x=>x.answer))].join(' · '))}</div><ol class="p">${p.listening.map(x=>`<li style="font-size:15pt">${esc(x.sentence).replace(/_+/,blank())}<div class="small">${x.options.map(o=>`◯ ${esc(o)}`).join('&nbsp;&nbsp;&nbsp;')}</div></li>`).join('')}</ol>`);
+    if(L>1&&CL.length){KEY.push(['Listen to the film',CL.map(c=>c.a)]);
+      add('Listening','Listen to the film','Xem lại phim. Điền từ còn thiếu vào câu thoại thật trong phim.'+(L===2?' Có gợi ý ở khung từ.':' Không có gợi ý.'),
+      `${L===2?`<div class="wb">Word bank: ${esc(shuf([...new Set(CL.map(c=>c.a.toLowerCase()))]).join(' · '))}</div>`:''}<ol class="p">${CL.map(c=>`<li style="font-size:14pt">${esc(c.s).replace('_____',blank())}</li>`).join('')}</ol>`)}}
+  if(PR.mods.speak&&(p.speaking||[]).length){
+    if(L<3)add('Speaking','Let\'s talk!','Cắt thẻ. Bố mẹ hỏi, bé trả lời theo khung câu.'+(L===2?' Bé nói cả câu, dùng từ trong khung.':''),`<div class="cards">${p.speaking.map((x,i)=>`<div><b>${i+1}. ${esc(x.prompt)}</b><p>${esc(x.frame)}</p>${L===2?`<div class="small">Words: ${esc(V.slice(i,i+3).map(v=>v.word).join(', '))}</div>`:''}<div class="lines"></div></div>`).join('')}</div>
+      ${(p.patterns||[]).length?`<p><b>Sentence patterns:</b></p><ul>${p.patterns.map(x=>`<li>${esc(x.en)}</li>`).join('')}</ul>`:''}`);
+    else add('Speaking & Writing','Talk, then write','Bé trả lời bằng lời trước, rồi viết câu trả lời (dùng ít nhất 1 từ vựng).',p.speaking.map((x,i)=>`<p><b>${i+1}. ${esc(x.prompt)}</b></p>${lines(2)}`).join('')+`<p class="small">Từ gợi ý: ${esc(V.map(v=>v.word).join(', '))}</p>`)}
+  if(PR.mods.read&&p.reading){
+    const tf=L===1?(p.reading.tf||[]):(p.reading.tf||[]).concat(sents(r).filter(x=>VA.some(v=>reW(v.word).test(x))).slice(0,L===2?2:4).map(x=>({s:x,a:true,film:1})));
+    const pass=L===1?hl(p.reading.passage,VA):hl(p.reading.passage,[]);
+    add('Reading','Story time',L===1?'Đọc đoạn văn (từ vựng tô đậm), rồi khoanh True/False và chọn đáp án.':L===2?'Đọc đoạn văn, gạch chân các từ vựng chủ đề, rồi làm bài.':'Đọc đoạn văn, gạch chân từ vựng, làm bài và viết 1 câu trả lời đầy đủ.',
+     `<div class="box" style="padding:10px 14px;font-size:${PR.fs+2}pt">${pass.replace(/<mark[^>]*>(.*?)<\/mark>/g,'<b><u>$1</u></b>')}</div>
+    <p><b>A. True or False?</b>${L>1?' <span class="small">(có câu thoại lấy từ phim)</span>':''}</p><ol class="p tf">${tf.map(x=>`<li>${esc(x.s)} <span>T</span><span>F</span></li>`).join('')}</ol>
+    <p><b>B. Choose the answer.</b></p><ol class="p">${(p.reading.mcq||[]).map(x=>`<li>${esc(x.q)}<div>${x.options.map((o,j)=>`${'abc'[j]}) ${esc(o)}`).join('&nbsp;&nbsp;&nbsp;')}</div>${L===3?lines(1):''}</li>`).join('')}</ol>`);
+    KEY.push(['Reading T/F',tf.map((x,i)=>`${i+1}-${x.a?'T':'F'}`)])}
   if(PR.mods.think){const ev=p.events||[],sh=shuf(ev);
-    add('Comprehension','What happened first?','Đánh số 1, 2, 3… theo thứ tự trong phim, rồi trả lời câu hỏi.',`${sh.map(e=>`<div style="display:flex;gap:12px;align-items:center;margin:8px 0"><span class="box" style="width:40px;height:40px;flex:none"></span>${esc(e)}</div>`).join('')}
-    ${[['remember','Remember'],['understand','Understand'],['express','Think and say']].map(([k,l])=>(p.think?.[k]||[]).length?`<p><b>${l}</b></p>${p.think[k].map(x=>`<div>• ${esc(x.q)}</div>${lines(1)}`).join('')}`:'').join('')}`)}
-  if(PR.mods.create)(p.creative||[]).forEach(c=>add('Creative','Be creative! '+c.title,(c.steps||[]).join(' '),`<div class="box" style="height:130mm;margin:6px 0"></div><p><b>Say it:</b></p>${(c.sentences||[]).map(s=>`<div>${esc(s)}</div>`).join('')}<div class="small">Từ gợi ý: ${esc((c.words||[]).join(', '))}</div>`));
-  if(PR.mods.parent){const g=p.parent||{};add('Parent Guide','Hướng dẫn bố mẹ','Dùng kèm bộ worksheet.',`<p><b>Mục tiêu:</b></p><ul>${(p.objectives||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+    if(L<3)add('Comprehension','What happened first?','Đánh số 1, 2, 3… theo thứ tự trong phim'+(L===2?', rồi viết câu trả lời ngắn.':', bố mẹ hỏi – bé trả lời miệng.'),`${sh.map(e=>`<div style="display:flex;gap:12px;align-items:center;margin:8px 0"><span class="box" style="width:40px;height:40px;flex:none"></span>${esc(e)}</div>`).join('')}
+      ${[['remember','Remember'],['understand','Understand'],['express','Think and say']].slice(0,L===1?2:3).map(([k,l])=>(p.think?.[k]||[]).length?`<p><b>${l}</b></p>${p.think[k].map(x=>`<div>• ${esc(x.q)}</div>${L===2?lines(1):''}`).join('')}`:'').join('')}`);
+    else add('Comprehension','Retell the story','Kể lại câu chuyện bằng 4–5 câu, dùng các từ trong khung. Sau đó trả lời câu hỏi.',`<div class="wb">${esc(V.map(v=>v.word).join(' · '))}</div><p>First, ${blank(420)}</p><p>Then, ${blank(430)}</p><p>Next, ${blank(430)}</p><p>Finally, ${blank(410)}</p>
+      ${['understand','express'].flatMap(k=>p.think?.[k]||[]).map(x=>`<p><b>• ${esc(x.q)}</b></p>${lines(2)}`).join('')}`)}
+  if(PR.mods.create)(p.creative||[]).forEach(c=>add('Creative','Be creative! '+c.title,(c.steps||[]).join(' '),`<div class="box" style="height:${L===3?100:130}mm;margin:6px 0"></div><p><b>${L===3?'Write about it:':'Say it:'}</b></p>${L===3?lines(3):(c.sentences||[]).map(s=>`<div>${esc(s)}</div>`).join('')}<div class="small">Từ gợi ý: ${esc((c.words||[]).join(', '))}</div>`));
+  if(PR.mods.parent){const g=p.parent||{};add('Parent Guide','Hướng dẫn bố mẹ','Cấp độ đang in: '+LV[L-1][1],`<p><b>Mục tiêu:</b></p><ul>${(p.objectives||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
     ${[['sequence','Trình tự học'],['vocab_tips','Giới thiệu từ vựng'],['questions','Câu hỏi'],['encourage','Khuyến khích nói'],['correct','Sửa lỗi nhẹ nhàng'],['talk','Hội thoại bố mẹ – con'],['shy','Bé nhút nhát']].map(([k,l])=>g[k]?.length?`<p style="margin:6px 0 0"><b>${l}</b></p><ul style="margin:2px 0">${g[k].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'').join('')}`)}
-  if(PR.mods.key)add('Answer Key','Đáp án','Không đưa trang này cho bé.',`<p><b>Listening – bố mẹ đọc:</b></p><ol>${(p.listening||[]).map(x=>`<li>${esc(x.sentence.replace(/_+/,x.answer))}</li>`).join('')}</ol>
-    <p><b>Reading:</b> ${(p.reading?.tf||[]).map((x,i)=>`${i+1}-${x.a?'T':'F'}`).join(', ')} · ${(p.reading?.mcq||[]).map((x,i)=>`${i+1}-${'abc'[x.a]}`).join(', ')}</p>
+  if(PR.mods.key)add('Answer Key','Đáp án','Không đưa trang này cho bé. '+LV[L-1][1],`${L===1?`<p><b>Listening – bố mẹ đọc:</b></p><ol>${(p.listening||[]).map(x=>`<li>${esc(x.sentence.replace(/_+/,x.answer))}</li>`).join('')}</ol>`:''}
+    ${KEY.map(([k,a])=>`<p><b>${esc(k)}:</b> ${a.map((x,i)=>/^\d+-/.test(x)?esc(x):`${i+1}. ${esc(x)}`).join(' · ')}</p>`).join('')}
+    <p><b>Reading – chọn đáp án:</b> ${(p.reading?.mcq||[]).map((x,i)=>`${i+1}-${'abc'[x.a]}`).join(', ')}</p>
     <p><b>Thứ tự sự kiện:</b></p><ol>${(p.events||[]).map(e=>`<li>${esc(e)}</li>`).join('')}</ol>
-    <p><b>Vocabulary:</b> ${p.vocab.map(v=>`${esc(v.word)} = ${esc(v.emoji)} ${esc(v.vi)}`).join(' · ')}</p>
+    <p><b>Vocabulary:</b> ${VA.map(v=>`${esc(v.word)} = ${esc(v.emoji)} ${esc(v.vi)}`).join(' · ')}</p>
     <p><b>Gợi ý trả lời:</b></p><ul>${['remember','understand','express'].flatMap(k=>(p.think?.[k]||[])).map(x=>`<li>${esc(x.q)} – ${esc(x.a)}</li>`).join('')}${(p.speaking||[]).map(x=>`<li>${esc(x.prompt)} – ${esc(x.sample)}</li>`).join('')}</ul>
     ${(p.answer_notes||[]).length?`<p><b>Tiêu chí / ghi chú:</b></p><ul>${p.answer_notes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`);
-  const N=pages.length,name=(r.series?r.series+' – ':'')+r.episode;
-  const html=pages.map((g,i)=>`<div class="sheet ${PR.gray?'gray':''}" style="font-size:${PR.fs}pt"><div class="sh-h"><div><b>${esc(r.series||'Cartoon English Lab')}</b><br>${esc(r.episode)}</div><div style="text-align:right">Worksheet ${i+1}<br>${esc(g.skill)}</div></div>
+  const N=pages.length,name=(r.series?r.series+' – ':'')+r.episode,tn=(S.topics.find(t=>t.id===r.topic_id)||{}).name;
+  const html=pages.map((g,i)=>`<div class="sheet ${PR.gray?'gray':''}" style="font-size:${PR.fs}pt"><div class="sh-h"><div><b>${esc(r.series||'Cartoon English Lab')}</b><br>${esc(r.episode)}</div><div style="text-align:right">${tn?esc(tn)+' · ':''}Level ${L}<br>${esc(g.skill)}</div></div>
     ${/Parent|Answer/.test(g.skill)?'':'<div class="sh-name">Name: ______________________ &nbsp; Date: ____________</div>'}
     <div class="sh-t">${esc(g.title)}</div><div class="sh-o">${esc(g.obj)}</div>${g.html}
-    <div class="sh-f"><span>${esc(name)}</span><span>${esc(g.skill)}</span><span>Page ${i+1}/${N}</span></div></div>`).join('');
+    <div class="sh-f"><span>${esc(name)}</span><span>${esc(g.skill)} · Level ${L}</span><span>Page ${i+1}/${N}</span></div></div>`).join('');
   $('#print').innerHTML=html;const pv=$('#pv');if(pv){pv.innerHTML=html;const sc=Math.min(1,(pv.clientWidth)/794);pv.querySelectorAll('.sheet').forEach(s=>{s.style.transform=`scale(${sc})`;s.style.marginBottom=`${-1123*(1-sc)+10}px`});$('#pc').textContent=N+' trang'}};
 </script>
 </body>
