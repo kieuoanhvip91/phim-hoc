@@ -147,7 +147,7 @@ window.delTopic=async()=>{if(!confirm('Xoá chủ đề này? Các phim vẫn gi
 
 // ---------- Từ vựng chủ đề & transcript ----------
 const reE=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-const reW=w=>new RegExp(`\\b${reE(w)}(s|es)?\\b`,'i');
+const reW=w=>new RegExp(`\\b${reE(w)}(s|es|d|ed|ing|er)?\\b`,'i');
 const topicWords=tid=>{const m=new Map();S.packs.filter(p=>tid&&p.topic_id===tid).forEach(p=>(p.pack.vocab||[]).forEach(v=>{const k=v.word.toLowerCase();if(!m.has(k))m.set(k,v)}));return [...m.values()]};
 // Từ của phim + từ chủ đề (từ phim khác) có xuất hiện trong transcript
 const wordsFor=r=>{const own=r.pack.vocab||[],tr=r.transcript||'',ks=new Set(own.map(v=>v.word.toLowerCase()));return [...own,...topicWords(r.topic_id).filter(v=>!ks.has(v.word.toLowerCase())&&reW(v.word).test(tr))]};
