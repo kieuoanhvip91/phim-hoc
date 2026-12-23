@@ -57,6 +57,7 @@ ol.p{padding-left:24px}ol.p li{margin:6px 0 12px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cards>div{border:2px solid #335D8A;border-radius:12px;padding:10px;min-height:42mm}
 .wsg{border-collapse:collapse;margin:8px auto}.wsg td{width:11mm;height:11mm;border:1px solid #999;text-align:center;font-size:16pt;font-weight:700}
 mark.vw{background:var(--yellow);border-radius:4px;padding:0 2px;cursor:pointer;font-weight:700}
+#wd{border:0;border-radius:22px;padding:18px;width:min(340px,92vw);text-align:center;color:var(--ink)}#wd::backdrop{background:#0006}#wd img{width:200px;height:200px;object-fit:contain}#wd h2{margin:6px 0 0;font:700 28px Andika,sans-serif}#wd p{margin:8px 0}
 .ptab{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}.ptab button{flex:none}.ptab .on{background:var(--brand);color:#fff}
 .tf span{display:inline-block;border:2px solid #333;border-radius:6px;padding:0 8px;margin-left:6px;font-size:11pt}
 @media print{
@@ -79,6 +80,7 @@ mark.vw{background:var(--yellow);border-radius:4px;padding:0 2px;cursor:pointer;
 <div id="app" class="hidden"><div class="wrap" id="main"></div><nav class="tab" id="tab"></nav></div>
 <div id="kid" class="kid hidden"></div>
 <div id="print"></div>
+<dialog id="wd" aria-label="Nghĩa của từ" onclick="event.target===this&&this.close()"></dialog>
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -151,9 +153,15 @@ const reW=w=>new RegExp(`\\b${reE(w)}(s|es|d|ed|ing|er)?\\b`,'i');
 const topicWords=tid=>{const m=new Map();S.packs.filter(p=>tid&&p.topic_id===tid).forEach(p=>(p.pack.vocab||[]).forEach(v=>{const k=v.word.toLowerCase();if(!m.has(k))m.set(k,v)}));return [...m.values()]};
 // Từ của phim + từ chủ đề (từ phim khác) có xuất hiện trong transcript
 const wordsFor=r=>{const own=r.pack.vocab||[],tr=r.transcript||'',ks=new Set(own.map(v=>v.word.toLowerCase()));return [...own,...topicWords(r.topic_id).filter(v=>!ks.has(v.word.toLowerCase())&&reW(v.word).test(tr))]};
+// Hình: pic/<từ>.png; từ chưa có hình thì hiện emoji
+window.showW=w=>{const k=w.toLowerCase(),r=P(),v=[...(r?wordsFor(r):[]),...S.packs.flatMap(p=>p.pack.vocab||[])].find(v=>v.word.toLowerCase()===k);if(!v)return speak(w);
+  const d=$('#wd');d.innerHTML=`<img src="pic/${k.replace(/[^a-z0-9]+/g,'-')}.png" alt="${esc(v.word)}"><h2>${esc(v.word)}</h2><p><b>${esc(v.vi)}</b></p><p>🇬🇧 ${esc(v.def)}</p>${v.def_vi?`<p>🇻🇳 ${esc(v.def_vi)}</p>`:''}
+  <div class="row" style="justify-content:center"><button class="btn pri" data-s>🔊 Nghe</button><button class="btn" data-c>Đóng</button></div><p class="muted" style="font-size:11px">Hình: Sergio Palao / ARASAAC (CC BY-NC-SA), có chỉnh sửa</p>`;
+  d.querySelector('img').onerror=e=>{const b=document.createElement('div');b.className='big';b.textContent=v.emoji||'🔤';e.target.replaceWith(b)};
+  d.querySelector('[data-s]').onclick=()=>speak(v.word);d.querySelector('[data-c]').onclick=()=>d.close();d.showModal();speak(v.word)};
 function hl(text,V){if(!V.length)return esc(text);const map=new Map(V.map(v=>[esc(v.word).toLowerCase(),v]));
   const re=new RegExp(`\\b(${V.map(v=>reE(esc(v.word))).sort((a,b)=>b.length-a.length).join('|')})(s|es)?\\b`,'gi');
-  return esc(text).replace(re,(m,w)=>{const v=map.get(w.toLowerCase())||{};return `<mark class="vw" data-w="${esc(v.word||w)}" title="${esc(v.vi||'')}" onclick="speak(this.dataset.w)">${m}</mark>`})}
+  return esc(text).replace(re,(m,w)=>{const v=map.get(w.toLowerCase())||{};return `<mark class="vw" data-w="${esc(v.word||w)}" title="${esc(v.vi||'')}" role="button" tabindex="0" onclick="showW(this.dataset.w)" onkeydown="event.key==='Enter'&&this.click()">${m}</mark>`})}
 const sents=r=>((r.transcript||'').replace(/\s+/g,' ').match(/[^.?!]+[.?!]*/g)||[]).map(x=>x.trim()).filter(x=>x.length>8&&x.length<150);
 function cloze(r,V,n=6){const out=[],used=new Set(),SS=sents(r);
   for(const pass of[0,1])for(const x of SS){if(out.length>=n||out.some(o=>o.src===x))continue;
@@ -169,7 +177,7 @@ const SCHEMA=`{
  "events":["sự kiện 1 (tiếng Anh ngắn, ĐÚNG thứ tự phim)","..."],
  "objectives":["mục tiêu học (tiếng Việt)","..."],
  "patterns":[{"en":"mẫu câu","vi":"nghĩa"}],
- "vocab":[{"word":"","emoji":"","vi":"","type":"noun|verb|adjective|phrase","def":"định nghĩa tiếng Anh rất đơn giản","example":""}],
+ "vocab":[{"word":"","emoji":"","vi":"","type":"noun|verb|adjective|phrase","def":"định nghĩa tiếng Anh rất đơn giản","def_vi":"giải nghĩa tiếng Việt đơn giản cho bé","example":""}],
  "dialogue":[{"speaker":"","line":"","actual":true}],
  "listening":[{"sentence":"câu có ___ thay cho 1 từ","answer":"từ đúng","options":["3 lựa chọn gồm từ đúng"]}],
  "speaking":[{"prompt":"câu hỏi/yêu cầu nói","frame":"khung câu","sample":"câu mẫu"}],
@@ -242,7 +250,7 @@ const PT=[['ov','📺 Tổng quan'],['vocab','🔤 Từ vựng'],['tr','📝 Tra
 window.ptab=k=>{S.ptab=k;render()};
 function pTr(r){const V=wordsFor(r),tr=(r.transcript||'').trim();if(!tr)return '<div class="card muted">Chưa có transcript. Bấm ✏️ Sửa để dán lời thoại.</div>';
   const miss=(r.pack.vocab||[]).filter(v=>!reW(v.word).test(tr));
-  return `<div class="card small">Từ vựng được <mark class="vw">tô vàng</mark>, chạm để nghe. ${V.length-miss.length} từ có trong lời thoại.${miss.length?` Từ không có trong lời thoại: ${esc(miss.map(v=>v.word).join(', '))}.`:''}</div>
+  return `<div class="card small">Từ vựng được <mark class="vw">tô vàng</mark>, chạm để xem hình và nghĩa. ${V.length-miss.length} từ có trong lời thoại.${miss.length?` Từ không có trong lời thoại: ${esc(miss.map(v=>v.word).join(', '))}.`:''}</div>
   <div class="card" style="font-size:17px;line-height:1.8">${tr.split(/\n+/).map(l=>`<div>${hl(l,V)}</div>`).join('')}</div>`}
 function pPack(){const r=P();if(!r)return pHome();const p=r.pack;const yt=(r.url||'').match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/),t=S.topics.find(x=>x.id===r.topic_id);
   const ext=wordsFor(r).slice((p.vocab||[]).length);
